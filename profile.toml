@@ -1,0 +1,32 @@
+# Your contributor profile. Claude reads this when judging whether an issue
+# fits you; `dh list` uses [match] for a small score boost or penalty.
+
+[skills]
+# 0 = none, 5 = expert
+php = 4
+drupal_backend = 4          # services, plugins, entities, hooks, config
+drupal_frontend = 3         # Twig, theming, libraries, render arrays
+javascript = 2
+css = 2
+phpunit_kernel_functional = 3
+phpunit_functional_js = 2
+symfony = 3
+composer_build = 2
+ai_llm_integration = 3      # providers, prompts, agents, vector DBs
+accessibility = 2
+documentation = 3
+
+[match]
+# Lower-case substrings matched against component, tags and title.
+strong = ["views", "field", "form", "entity", "config", "provider", "agent"]
+avoid = ["olivero", "claro", "ckeditor5", "migrate"]
+
+[time]
+hours_per_week = 4          # what you can realistically give
+max_issue_hours = 6         # don't suggest bigger than this
+
+[notes]
+text = """
+Fill in anything Claude should know: areas you've worked in, things you
+enjoy or want to learn, contributors you already collaborate with.
+"""

@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>drupal-hunter</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --panel: #ffffff; --text: #1d1d1b; --muted: #6b6b66; --line: #e3e3de;
+    --accent: #0b5cad; --accent-ink: #ffffff; --chip: #efefea;
+    --pursue: #1f7a3d; --maybe: #9a6a00; --skip: #9b2c2c; --warn-bg: #fff4d6;
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #151513; --panel: #1e1e1c; --text: #ecece8; --muted: #9d9d96; --line: #33332f;
+      --accent: #6aa8ec; --accent-ink: #0d1620; --chip: #2a2a27;
+      --pursue: #5cc47f; --maybe: #e0b34a; --skip: #e57c7c; --warn-bg: #3a3014;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 14px; line-height: 1.45; }
+  header { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px;
+           border-bottom: 1px solid var(--line); background: var(--panel); position: sticky; top: 0; z-index: 2; }
+  header h1 { font-size: 16px; margin: 0 12px 0 0; }
+  select, button { font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
+                   border-radius: 6px; padding: 5px 9px; }
+  button { cursor: pointer; }
+  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:disabled { opacity: .55; cursor: progress; }
+  label.check { display: flex; gap: 4px; align-items: center; color: var(--muted); }
+  #status { margin-left: auto; color: var(--muted); font-size: 12px; }
+  main { display: grid; grid-template-columns: minmax(320px, 44%) 1fr; height: calc(100vh - 53px); }
+  #list { overflow-y: auto; border-right: 1px solid var(--line); }
+  #summary { padding: 8px 16px; color: var(--muted); font-size: 12px; border-bottom: 1px solid var(--line); }
+  .row { padding: 10px 16px; border-bottom: 1px solid var(--line); cursor: pointer; display: grid;
+         grid-template-columns: 38px 1fr; gap: 10px; }
+  .row:hover, .row.active { background: var(--chip); }
+  .score { font-weight: 650; font-variant-numeric: tabular-nums; font-size: 16px; }
+  .meta { color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+  .chip { background: var(--chip); border-radius: 10px; padding: 0 7px; font-size: 11px; }
+  .d-pursue { color: var(--pursue); font-weight: 600; } .d-maybe { color: var(--maybe); font-weight: 600; }
+  .d-skip { color: var(--skip); font-weight: 600; }
+  #detail { overflow-y: auto; padding: 16px 22px 40px; }
+  #detail .empty { color: var(--muted); margin-top: 40px; text-align: center; }
+  .verdict { border: 1px solid var(--line); background: var(--panel); border-radius: 8px; padding: 12px 14px; margin: 12px 0; }
+  .verdict h3 { margin: 0 0 6px; font-size: 15px; }
+  .verdict dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 8px 0 0; }
+  .verdict dt { color: var(--muted); } .verdict dd { margin: 0; }
+  .warn { background: var(--warn-bg); border-radius: 6px; padding: 8px 10px; margin: 10px 0; }
+  .actions { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+  .doc { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 4px 16px 12px; }
+  .doc h1 { font-size: 18px; } .doc h2 { font-size: 15px; border-top: 1px solid var(--line); padding-top: 12px; }
+  .doc h3, .doc h4 { font-size: 14px; }
+  .doc pre { background: var(--chip); padding: 8px; border-radius: 6px; overflow-x: auto; font-size: 12px; }
+  .doc code { background: var(--chip); padding: 0 3px; border-radius: 3px; font-size: 12.5px; }
+  .doc ul { padding-left: 20px; } a { color: var(--accent); overflow-wrap: anywhere; }
+  .doc p { overflow-wrap: anywhere; }
+  @media (max-width: 760px) {
+    main { display: block; height: auto; }
+    #list { border-right: 0; max-height: 55vh; }
+    #detail { padding: 16px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>drupal-hunter</h1>
+  <select id="group" aria-label="Group"><option value="">All groups</option></select>
+  <select id="mode" aria-label="Mode">
+    <option value="quickwin">Quick wins</option><option value="review">Needs review</option>
+    <option value="reroll">Needs reroll</option><option value="any">Any</option>
+  </select>
+  <label class="check"><input type="checkbox" id="nofilter"> no filter</label>
+  <label class="check"><input type="checkbox" id="all"> include judged</label>
+  <button id="sync">Sync</button>
+  <button id="hunt" class="primary">Judge top N</button>
+  <span id="status">loading…</span>
+</header>
+<main>
+  <section id="list"><div id="summary"></div><div id="rows"></div></section>
+  <section id="detail"><p class="empty">Pick an issue on the left.</p></section>
+</main>
+<script>
+const $ = (s) => document.querySelector(s);
+let state = { status: null, active: null };
+
+async function api(path, body) {
+  const opts = body === undefined ? {} : {
+    method: "POST", headers: { "Content-Type": "application/json", "X-DH": "1" }, body: JSON.stringify(body) };
+  const r = await fetch(path, opts);
+  const data = await r.json();
+  if (data.error) throw new Error(data.error);
+  return data;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+// Just enough Markdown for dossiers: headings, bullets, code fences, inline code, links, bold.
+function md(src) {
+  const out = []; let list = false, code = false;
+  for (const line of src.split("\n")) {
+    if (line.startsWith("```")) { out.push(code ? "</pre>" : "<pre>"); code = !code; continue; }
+    if (code) { out.push(esc(line)); continue; }
+    let h = esc(line)
+      .replace(/`([^`]+)`/g, "<code>$1</code>")
+      .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+      .replace(/&lt;(https?:\/\/[^\s&]+)&gt;/g, '<a href="$1" target="_blank" rel="noopener">$1</a>')
+      .replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, '$1<a href="$2" target="_blank" rel="noopener">$2</a>');
+    const bullet = /^\s*[-*] (.*)/.exec(h);
+    if (bullet && !list) { out.push("<ul>"); list = true; }
+    if (!bullet && list) { out.push("</ul>"); list = false; }
+    const head = /^(#{1,4}) (.*)/.exec(h);
+    if (head) out.push(`<h${head[1].length}>${head[2]}</h${head[1].length}>`);
+    else if (bullet) out.push(`<li>${bullet[1]}</li>`);
+    else if (h.trim()) out.push(`<p>${h}</p>`);
+  }
+  if (list) out.push("</ul>"); if (code) out.push("</pre>");
+  return out.join("\n");
+}
+
+function setStatus(text) { $("#status").textContent = text; }
+
+async function loadStatus() {
+  const s = await api("/api/status");
+  state.status = s;
+  const g = $("#group");
+  if (g.options.length === 1) s.groups.forEach((name) => g.add(new Option(name, name)));
+  const ago = s.last_sync ? Math.round((Date.now() / 1000 - s.last_sync) / 3600) + "h ago" : "never";
+  setStatus(`synced ${ago} · ${s.ai_unavailable ? "Claude API off" : s.model}` +
+            (s.gitlab_token ? "" : " · no GitLab token"));
+  $("#hunt").disabled = !!s.ai_unavailable;
+  $("#hunt").title = s.ai_unavailable || `Judge the top ${s.hunt_size} unjudged candidates`;
+  $("#hunt").textContent = `Judge top ${s.hunt_size}`;
+}
+
+async function loadList() {
+  const p = new URLSearchParams({ group: $("#group").value, mode: $("#mode").value,
+    no_filter: $("#nofilter").checked ? "1" : "", all: $("#all").checked ? "1" : "" });
+  const data = await api("/api/list?" + p);
+  const dropped = Object.entries(data.rejected).map(([k, n]) => `${n} ${k}`).join(", ");
+  $("#summary").textContent = data.total
+    ? `${data.total} in pool · ${data.candidates.length} shown` + (dropped ? ` · filtered: ${dropped}` : "")
+    : "Nothing cached yet. Press Sync.";
+  $("#rows").innerHTML = data.candidates.map((c) => {
+    const a = c.assessment, d = a.decision;
+    return `<div class="row${c.key === state.active ? " active" : ""}" data-key="${esc(c.key)}">
+      <div class="score">${c.score}</div>
+      <div><div>${esc(c.title)}</div>
+        <div class="meta"><span>${esc(c.key)}</span><span>${esc(c.status)}</span>
+          <span>${c.comments} comments</span><span>${c.last_change_days}d</span>
+          ${d ? `<span class="d-${d}">${d} · ${esc(a.effort)} · fit ${a.fit}</span>` : ""}
+          ${a.state ? `<span class="chip">${esc(a.state)}</span>` : ""}</div></div></div>`;
+  }).join("");
+}
+
+function verdictHtml(v, extra) {
+  return `<div class="verdict">
+    <h3 class="d-${v.decision}">${v.decision.toUpperCase()} · effort ${esc(v.effort)} · fit ${v.fit} · credit ${esc(v.credit_likelihood)}</h3>
+    <dl><dt>What's left</dt><dd>${esc(v.whats_left)}</dd>
+      <dt>First step</dt><dd>${esc(v.first_step)}</dd>
+      <dt>Work type</dt><dd>${esc(v.work_type)}</dd>
+      ${v.skill_gaps.length ? `<dt>Skill gaps</dt><dd>${v.skill_gaps.map(esc).join("; ")}</dd>` : ""}
+      ${v.red_flags.length ? `<dt>Red flags</dt><dd>${v.red_flags.map(esc).join("; ")}</dd>` : ""}
+      <dt>Why</dt><dd>${esc(v.reasoning)}</dd></dl>
+    ${extra ? `<div class="meta" style="margin-top:8px">${extra}</div>` : ""}</div>`;
+}
+
+async function openIssue(key) {
+  state.active = key;
+  document.querySelectorAll(".row").forEach((r) => r.classList.toggle("active", r.dataset.key === key));
+  $("#detail").innerHTML = `<p class="empty">Loading ${esc(key)} (comments and MRs)…</p>`;
+  try {
+    const d = await api("/api/issue?ref=" + encodeURIComponent(key));
+    renderIssue(d);
+  } catch (e) { $("#detail").innerHTML = `<div class="warn">${esc(e.message)}</div>`; }
+}
+
+function renderIssue(d, extra) {
+  const t = d.tracking || {}, ai = state.status && state.status.ai_unavailable;
+  $("#detail").innerHTML = `
+    <div class="actions">
+      <a href="${esc(d.url)}" target="_blank" rel="noopener">Open on drupal.org / GitLab ↗</a>
+    </div>
+    <div class="actions">
+      <button class="primary" id="judge" ${ai ? "disabled" : ""} title="${esc(ai || "")}">${t.verdict ? "Re-judge" : "Judge with Claude"}</button>
+      ${["working", "submitted", "credited", "dropped"].map((s) =>
+        `<button data-state="${s}"${t.state === s ? ' class="primary"' : ""}>${s}</button>`).join("")}
+      <button data-decision="skip">skip</button>
+    </div>
+    ${ai ? `<div class="warn">Claude API judging is off. ${esc(ai.split("\n")[0])} See docs/USER_GUIDE.md.</div>` : ""}
+    ${t.verdict ? verdictHtml(t.verdict, extra) : ""}
+    <div class="doc">${md(d.dossier)}</div>`;
+  $("#judge").onclick = () => judgeOne(d);
+  $("#detail").querySelectorAll("[data-state],[data-decision]").forEach((b) => b.onclick = async () => {
+    await api("/api/track", { ref: d.key, state: b.dataset.state, decision: b.dataset.decision });
+    await openIssue(d.key); loadList();
+  });
+}
+
+async function judgeOne(d) {
+  const b = $("#judge"); b.disabled = true; b.textContent = "Judging…";
+  try {
+    const r = await api("/api/judge", { ref: d.key });
+    d.tracking = { ...(d.tracking || {}), verdict: r.verdict };
+    renderIssue(d, `${esc(r.model)} · $${r.cost_usd.toFixed(4)}`);
+    loadList();
+  } catch (e) { b.disabled = false; b.textContent = "Judge with Claude"; alert(e.message); }
+}
+
+$("#rows").onclick = (e) => { const r = e.target.closest(".row"); if (r) openIssue(r.dataset.key); };
+["#group", "#mode", "#nofilter", "#all"].forEach((s) => $(s).onchange = loadList);
+
+$("#sync").onclick = async () => {
+  const b = $("#sync"); b.disabled = true; b.textContent = "Syncing… (~2 min)";
+  try { await api("/api/sync", { group: $("#group").value || null }); await loadStatus(); await loadList(); }
+  catch (e) { alert(e.message); }
+  b.disabled = false; b.textContent = "Sync";
+};
+
+$("#hunt").onclick = async () => {
+  const b = $("#hunt"), n = state.status.hunt_size;
+  const p = new URLSearchParams({ group: $("#group").value, mode: $("#mode").value });
+  const todo = (await api("/api/list?" + p)).candidates.filter((c) => !c.assessment.decision).slice(0, n);
+  b.disabled = true; let cost = 0;
+  for (const [i, c] of todo.entries()) {
+    b.textContent = `Judging ${i + 1}/${todo.length}…`;
+    try { cost += (await api("/api/judge", { ref: c.key })).cost_usd; }
+    catch (e) { console.warn(c.key, e); }
+    await loadList();
+  }
+  b.disabled = false; b.textContent = `Judge top ${n}`;
+  setStatus(`judged ${todo.length} · ≈ $${cost.toFixed(3)}`);
+};
+
+loadStatus().then(loadList).catch((e) => setStatus(e.message));
+</script>
+</body>
+</html>

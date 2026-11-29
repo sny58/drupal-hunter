@@ -1,0 +1,19 @@
+[project]
+name = "drupal-hunter"
+version = "0.1.0"
+description = "Find drupal.org core and AI-ecosystem issues worth working on."
+requires-python = ">=3.11"
+dependencies = []  # standard library only
+
+[project.optional-dependencies]
+ai = ["anthropic"]  # dh judge / hunt / serve's Judge button
+
+[project.scripts]
+dh = "dh.cli:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["dh"]

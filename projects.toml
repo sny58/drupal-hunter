@@ -1,0 +1,73 @@
+# Which issue queues to hunt in.
+#
+# Core still uses the legacy drupal.org issue queue (api-d7). The AI
+# ecosystem has moved to GitLab issues on git.drupalcode.org. When a project
+# migrates, move it from `drupalorg` to `gitlab`.
+
+# Each sync replaces a group's pool with its most recently updated open
+# issues; we never walk the whole queue. Issues you've assessed or are
+# tracking are kept even when they fall out of the pool.
+[pool]
+size = 100                                         # per group
+statuses = ["active", "needs_work", "needs_review"]
+# Issues filed against end-of-life Drupal versions never enter the pool.
+# Matched as prefixes of the drupal.org "version" field (e.g. "7.x-dev",
+# "8.9.x-dev") and against tags like "Drupal 7".
+old_versions = ["7.", "8.", "9.", "6.", "5."]
+
+# Cheap pre-filter on metadata only (no comments fetched). `dh list` hides
+# issues that hit any of these; `dh list --no-filter` shows them.
+[filters]
+max_comments = 40
+exclude_assigned = true
+exclude_categories = ["plan", "support", "meta"]
+exclude_title_prefixes = ["[meta]", "[plan]", "[policy]", "[discussion]"]
+exclude_tags = [
+  "needs framework manager review",
+  "needs release manager review",
+  "needs product manager review",
+  "needs architectural review",
+  "needs security review",
+  "major version only",
+  "on hold",
+  "management",
+  "meetings",
+  "what::planning",
+  "what::management",
+  "what::discussion",
+  "why::needsinfo",
+]
+
+[groups.core]
+drupalorg = { drupal = 3060 }   # machine name = project node id
+
+[groups.ai]
+gitlab = [
+  "ai",
+  "ai_agents",
+  "ai_context",
+  "ai_initiative",
+  "ai_provider_openai",
+  "ai_provider_anthropic",
+  "ai_provider_ollama",
+  "ai_search",
+  "ai_image_alt_text",
+  "ai_translate",
+  "ai_content_suggestions",
+  "ai_ckeditor",
+  "ai_logging",
+  "ai_vdb_provider_milvus",
+  "ai_vdb_provider_postgres",
+  "ai_dashboard",
+  "ai_eca",
+  "field_widget_actions",
+  "mcp",
+]
+
+# Optional: Claude API judging (`dh judge`, `dh hunt`, `dh serve`).
+# Needs the `anthropic` package in .venv and ANTHROPIC_API_KEY (or an
+# `ant auth login` profile). Everything else works without it.
+[ai]
+model = "claude-opus-5-5"
+effort = "medium"          # low | medium | high | xhigh | max
+hunt_size = 5              # how many top candidates `dh hunt` judges
